@@ -2,3 +2,4 @@ __pycache__
 venv
 pyvenv.cfg
 *.pt
+.DS_Store
