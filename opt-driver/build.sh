@@ -1,0 +1,1 @@
+clang++ -fPIC -shared ApplyPeepholes.cpp -o libapply_peeps.so $(llvm-config --cxxflags --ldflags --libs core analysis passes) 
