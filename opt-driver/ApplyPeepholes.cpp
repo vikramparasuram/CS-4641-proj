@@ -23,6 +23,8 @@
 #include "llvm/Support/WithColor.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Passes/PassPlugin.h"
+#include <iostream>
+#include <limits> 
 
 using namespace llvm;
 using namespace PatternMatch;
@@ -37,7 +39,66 @@ static cl::opt<std::string> PeepTag(
     cl::desc("If set, only apply rules at instructions tagged with !peep !\"<tag>\" "
              "(empty = no tag required)."));
 
+static cl::opt<int64_t> BBIndex(
+  "bb-idx", cl::init(-1),
+  cl::desc("Basic block to apply optimizations to")
+);
+
+static cl::opt<uint64_t> RowIdxStart(
+  "row-idx-start", cl::init(0),
+  cl::desc("start index to apply optimizations to")
+);
+
+static cl::opt<uint64_t> RowIdxEnd(
+  "row-idx-end", cl::init(UINT64_MAX),
+  cl::desc("end index to apply optimizations to")
+);
+
 namespace {
+
+int getBasicBlockIndex(const Instruction &I) {
+    const BasicBlock *Parent = I.getParent();
+    const Function *F = Parent->getParent();
+
+    int idx = 0;
+    for (const BasicBlock &BB : *F) {
+        if (&BB == Parent)
+            return idx;
+        idx++;
+    }
+    return -1; // not found
+}
+
+
+int getInstrIndexInBB(const Instruction &I) {
+    const BasicBlock *BB = I.getParent();
+    int idx = 0;
+    for (const Instruction &Inst : *BB) {
+        if (&Inst == &I)
+            return idx;
+        idx++;
+    }
+    return -1;
+}
+
+
+static bool shouldContinue(const Instruction &I) {
+  int bbInd = getBasicBlockIndex(I);
+  int instrInd = getInstrIndexInBB(I);
+
+  if (bbInd != BBIndex)
+    return true;
+
+  if (instrInd < RowIdxStart) {
+    return true;
+  }
+
+  if (instrInd >= RowIdxEnd) {
+    return true;
+  }
+
+  return false;
+}
 
 static bool hasPeepTag(const Instruction &I, StringRef Want) {
   if (Want.empty()) return true; // no gating
@@ -61,6 +122,9 @@ using RuleFn = bool (*)(Instruction &);
 
 /// Rule: mul2shl  —  mul iN X, 2  →  shl iN X, 1    (integer only)
 static bool rule_mul2shl(Instruction &I) {
+
+  if (shouldContinue(I))
+    return false;
   if (!isa<MulOperator>(&I)) return false;
   Value *X = nullptr;
   if (!(match(&I, m_Mul(m_Value(X), m_SpecificInt(2))) ||
@@ -78,6 +142,8 @@ static bool rule_mul2shl(Instruction &I) {
 
 /// Rule: add0  —  add x, 0  →  x
 static bool rule_add0(Instruction &I) {
+  if (shouldContinue(I))
+    return false;
   if (!isa<AddOperator>(&I)) return false;
   Value *X = nullptr;
   if (match(&I, m_Add(m_Value(X), m_SpecificInt(0)))) {
@@ -90,6 +156,8 @@ static bool rule_add0(Instruction &I) {
 
 /// Rule: xor_self_zero  —  xor x, x  →  0
 static bool rule_xor_self_zero(Instruction &I) {
+  if (shouldContinue(I))
+    return false;
   if (I.getOpcode() != Instruction::Xor) return false;
   Value *X = nullptr, *Y = nullptr;
   if (match(&I, m_Xor(m_Value(X), m_Value(Y))) && X == Y) {
@@ -105,6 +173,8 @@ static bool rule_xor_self_zero(Instruction &I) {
 /// Rule: andmask2trunc  —  and x, (2^k-1)  →  trunc(x) (when type/width allow)
 /// Requires x to be a zero-extended wider int feeding into uses compatible with trunc.
 static bool rule_andmask2trunc(Instruction &I) {
+  if (shouldContinue(I))
+    return false;
   if (I.getOpcode() != Instruction::And) return false;
 
   Value *X = nullptr;
