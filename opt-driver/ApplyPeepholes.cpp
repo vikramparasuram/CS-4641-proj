@@ -39,9 +39,10 @@ static cl::opt<std::string> PeepTag(
     cl::desc("If set, only apply rules at instructions tagged with !peep !\"<tag>\" "
              "(empty = no tag required)."));
 
-static cl::opt<int64_t> BBIndex(
-  "bb-idx", cl::init(-1),
-  cl::desc("Basic block to apply optimizations to")
+static cl::opt<uint64_t> BBGlobalID(
+  "bb-id", cl::init(std::numeric_limits<uint64_t>::max()),
+  cl::desc("Apply only to the basic block with metadata !bb.global == <id> "
+           "(written by 'assign-bbid'). Omit to apply to all blocks.")
 );
 
 static cl::opt<uint64_t> RowIdxStart(
@@ -54,21 +55,22 @@ static cl::opt<uint64_t> RowIdxEnd(
   cl::desc("end index to apply optimizations to")
 );
 
+static bool ranPass = false;
+
 namespace {
 
-int getBasicBlockIndex(const Instruction &I) {
-    const BasicBlock *Parent = I.getParent();
-    const Function *F = Parent->getParent();
 
-    int idx = 0;
-    for (const BasicBlock &BB : *F) {
-        if (&BB == Parent)
-            return idx;
-        idx++;
+static std::optional<uint64_t> getBBGlobalIDFromMD(const BasicBlock &BB) {
+if (const Instruction *T = BB.getTerminator()) {
+  if (MDNode *N = T->getMetadata("bb.global")) {
+    if (auto *CM = dyn_cast<ConstantAsMetadata>(N->getOperand(0))) {
+      if (auto *CI = dyn_cast<ConstantInt>(CM->getValue()))
+        return CI->getZExtValue();
     }
-    return -1; // not found
+  }
 }
-
+return std::nullopt;
+}
 
 int getInstrIndexInBB(const Instruction &I) {
     const BasicBlock *BB = I.getParent();
@@ -83,10 +85,20 @@ int getInstrIndexInBB(const Instruction &I) {
 
 
 static bool shouldContinue(const Instruction &I) {
-  int bbInd = getBasicBlockIndex(I);
+  if (BBGlobalID == std::numeric_limits<uint64_t>::max()) {
+    ranPass = true;
+    return false;
+  }
+
   int instrInd = getInstrIndexInBB(I);
 
-  if (bbInd != BBIndex)
+  const BasicBlock *Parent = I.getParent();
+
+  if (RowIdxStart > 0 && RowIdxEnd > Parent->size()) { // If we have already called our fixed-sized window on this part of the IR once, and it exceeds the total length of our IR, exit our program (templates would be redundant)
+    exit(64); // exit with code to let python caller we are out of bounds
+  }
+
+  if (getBBGlobalIDFromMD(*Parent) != BBGlobalID)
     return true;
 
   if (instrInd < RowIdxStart) {
@@ -97,6 +109,7 @@ static bool shouldContinue(const Instruction &I) {
     return true;
   }
 
+  ranPass = true;
   return false;
 }
 
@@ -264,6 +277,10 @@ extern "C" LLVM_ATTRIBUTE_WEAK ::llvm::PassPluginLibraryInfo llvmGetPassPluginIn
            ArrayRef<PassBuilder::PipelineElement>) {
           if (Name == "apply-peeps") {
             FPM.addPass(ApplyPeepholesPass());
+
+            if (!ranPass) { // If our basic block index is out of range, exit with code 128 to let our python code know to stop applying opt
+              exit(128);
+            }
             return true;
           }
           return false;

@@ -4,3 +4,4 @@ pyvenv.cfg
 *.pt
 .DS_Store
 *.so
+*.s

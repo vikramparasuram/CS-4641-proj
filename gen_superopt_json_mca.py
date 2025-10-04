@@ -161,6 +161,7 @@ def assemble_and_mca(ir_text: str, func_name: str, mcpu: str) -> float:
         with open(ll_path, "w") as f:
             f.write(ir_text)
         rc, out, err = run_cmd(["llc", "-mcpu="+mcpu, f"-function={func_name}", ll_path, "-o", s_path])
+        print(err)
         if rc != 0:
             return float("inf")
         rc, mca_out, mca_err = run_cmd(["llvm-mca", "-mcpu="+mcpu], input_text=open(s_path,"r").read())
@@ -319,7 +320,7 @@ def main():
     ap.add_argument("--T", type=int, default=DEFAULT_T, help="Window length")
     ap.add_argument("--K", type=int, default=DEFAULT_K, help="Max operands per instruction for featurizer")
     ap.add_argument("--recursive", action="store_true", help="Recurse directory for .ll files")
-    ap.add_argument("--label", choices=["instcount","uops","mca"], default="uops", help="Labeling metric")
+    ap.add_argument("--label", choices=["instcount","uops","mca"], default="mca", help="Labeling metric")
     ap.add_argument("--mcpu", default="raptorlake", help="Target CPU for llvm-mca (when --label mca)")
     args = ap.parse_args()
 

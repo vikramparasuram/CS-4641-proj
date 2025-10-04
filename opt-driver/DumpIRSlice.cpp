@@ -1,0 +1,148 @@
+// DumpIRSlice.cpp
+#include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/Constants.h"
+#include "llvm/IR/DebugLoc.h"
+#include "llvm/IR/Function.h"
+#include "llvm/IR/Instruction.h"
+#include "llvm/IR/Metadata.h"
+#include "llvm/IR/Module.h"
+#include "llvm/IR/PassManager.h"
+#include "llvm/Passes/PassBuilder.h"
+#include "llvm/Passes/PassPlugin.h"
+#include "llvm/Support/CommandLine.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/ToolOutputFile.h"
+#include "llvm/Support/raw_ostream.h"
+#include <limits>
+#include <optional>
+#include <string>
+
+using namespace llvm;
+
+static cl::opt<uint64_t> BBGlobalID(
+  "bb-id", cl::init(std::numeric_limits<uint64_t>::max()),
+  cl::desc("Select basic block by !bb.global (written by 'assign-bbid').")
+);
+
+static cl::opt<uint64_t> RowIdxStart(
+  "row-idx-start", cl::init(0),
+  cl::desc("Start (inclusive) of DebugLoc line window.")
+);
+
+static cl::opt<uint64_t> RowIdxEnd(
+  "row-idx-end", cl::init(UINT64_MAX),
+  cl::desc("End (inclusive) of DebugLoc line window.")
+);
+
+static cl::opt<std::string> SliceOutPath(
+  "slice-out", cl::init(""),
+  cl::desc("If set, write IR slice to this path. Otherwise print to stdout with markers.")
+);
+
+// --- helpers ---
+static std::optional<uint64_t> getBBGlobalIDFromMD(const BasicBlock &BB) {
+  if (const Instruction *T = BB.getTerminator()) {
+    if (MDNode *N = T->getMetadata("bb.global")) {
+      if (auto *CM = dyn_cast<ConstantAsMetadata>(N->getOperand(0))) {
+        if (auto *CI = dyn_cast<ConstantInt>(CM->getValue()))
+          return CI->getZExtValue();
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+static void dumpIRSliceForBB(const BasicBlock &BB,
+                             uint64_t StartL, uint64_t EndL,
+                             raw_ostream &OS) {
+  // Header (comment, for context)
+  const Function *F = BB.getParent();
+  std::string BBName = BB.hasName() ? BB.getName().str() : "(unnamed)";
+  OS << "; -- IR slice -- function: " << F->getName()
+     << "  block: " << BBName << "\n";
+  if (auto gid = getBBGlobalIDFromMD(BB))
+    OS << "; !bb.global = " << *gid << "\n";
+  OS << "; lines [" << StartL << ", " << EndL << "]\n";
+  OS << "; -----------------------------------------\n";
+
+  // Just print the selected instructions in canonical form.
+  for (const Instruction &I : BB) {
+    const DebugLoc &DL = I.getDebugLoc();
+    if (!DL)
+      continue; // skip if no source line
+    unsigned L = DL.getLine();
+    if (L < StartL || L > EndL)
+      continue;
+    // Include the source line as a comment for clarity.
+    OS << "; line " << L << "\n";
+    I.print(OS);
+    OS << "\n";
+  }
+}
+
+// --- pass ---
+namespace {
+struct DumpIRSlicePass : public PassInfoMixin<DumpIRSlicePass> {
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &) {
+    if (BBGlobalID == std::numeric_limits<uint64_t>::max()) {
+      errs() << "dump-ir-slice: require -bb-id to select a block\n";
+      return PreservedAnalyses::all();
+    }
+
+    const BasicBlock *Target = nullptr;
+    for (const Function &F : M) {
+      if (F.isDeclaration()) continue;
+      for (const BasicBlock &BB : F) {
+        auto gid = getBBGlobalIDFromMD(BB);
+        if (gid && *gid == BBGlobalID) {
+          Target = &BB;
+          break;
+        }
+      }
+      if (Target) break;
+    }
+
+    if (!Target) {
+      errs() << "dump-ir-slice: no basic block with !bb.global == "
+             << BBGlobalID << "\n";
+      // non-fatal: nothing dumped
+      return PreservedAnalyses::all();
+    }
+
+    if (!SliceOutPath.empty()) {
+      std::error_code EC;
+      ToolOutputFile Out(SliceOutPath, EC, sys::fs::OF_Text);
+      if (EC) {
+        errs() << "dump-ir-slice: cannot open " << SliceOutPath
+               << " : " << EC.message() << "\n";
+        return PreservedAnalyses::all();
+      }
+      dumpIRSliceForBB(*Target, RowIdxStart, RowIdxEnd, Out.os());
+      Out.keep();
+    } else {
+      outs() << "[IR_SLICE_BEGIN]\n";
+      dumpIRSliceForBB(*Target, RowIdxStart, RowIdxEnd, outs());
+      outs() << "[IR_SLICE_END]\n";
+    }
+
+    // Read-only pass
+    return PreservedAnalyses::all();
+  }
+};
+} // namespace
+
+extern "C" LLVM_ATTRIBUTE_WEAK ::llvm::PassPluginLibraryInfo
+llvmGetPassPluginInfo() {
+  return {LLVM_PLUGIN_API_VERSION, "dump-ir-slice", LLVM_VERSION_STRING,
+          [](PassBuilder &PB) {
+            PB.registerPipelineParsingCallback(
+                [](StringRef Name, ModulePassManager &MPM,
+                   ArrayRef<PassBuilder::PipelineElement>) {
+                  if (Name == "dump-ir-slice") {
+                    MPM.addPass(DumpIRSlicePass());
+                    return true;
+                  }
+                  return false;
+                });
+          }};
+}
