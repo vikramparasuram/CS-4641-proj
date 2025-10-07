@@ -48,12 +48,15 @@ def apply_pass(file: str, pass_list: str, global_bb_ind, start, end, out: str = 
 
     out = uuid4()
 
+    with open(f'{out}.ll.frag', 'w'):
+        pass
+
     os.system(
     f"""
     opt -load-pass-plugin=./dump_ir_slice.so \
         -passes=dump-ir-slice \
         -bb-id={global_bb_ind} -row-idx-start={start} -row-idx-end={end} \
-        -S {taggedLL} -o {out}.ll.frag
+        -S {taggedLL} -o {out}.ll > {out}.ll.frag
     """)
 
     with open(str(out) + '.ll.frag') as f:
@@ -61,6 +64,7 @@ def apply_pass(file: str, pass_list: str, global_bb_ind, start, end, out: str = 
     after = assemble_and_mca('out.ll', 'after.s')
     before = assemble_and_mca(file, 'before.s')
     os.remove(str(out) + '.ll.frag')
+    os.remove(str(out) + '.ll')
     os.remove(taggedLL)
     os.remove('out.ll')
     return tgtY, before, after
@@ -71,4 +75,4 @@ if (__name__ == '__main__'):
 
 
     for opt in opts:
-        tgtY, before, after = apply_pass('../ll/arith.ll', 'mul2shl', global_bb_ind=0, start=0, end=10)
+        tgtY, before, after = apply_pass('../ll/arith.ll', 'mul2shl', global_bb_ind=0, start=0, end=2)

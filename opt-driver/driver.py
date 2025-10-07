@@ -39,8 +39,9 @@ class OptDriver:
                         except OutOfProgramException:
                             inProg = False
                             break
+        os.system('rm *.ll')
 
 
 if (__name__ == '__main__'):
-    driver = OptDriver(['mul2shl','andmask2trunc','add0','xor_self_zero'], 'tmp.csv', '../ll')
+    driver = OptDriver(['mul2shl','andmask2trunc','add0','xor_self_zero'], 'tmp.csv', '../ll', window_size = 2)
     driver.act_over_all()

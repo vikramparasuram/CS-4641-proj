@@ -52,29 +52,58 @@ static std::optional<uint64_t> getBBGlobalIDFromMD(const BasicBlock &BB) {
   return std::nullopt;
 }
 
+int getInstrIndexInBB(const Instruction &I) {
+    const BasicBlock *BB = I.getParent();
+    int idx = 0;
+    for (const Instruction &Inst : *BB) {
+        if (&Inst == &I)
+            return idx;
+        idx++;
+    }
+    return -1;
+}
+
+
+static bool shouldContinue(const Instruction &I) {
+  if (BBGlobalID == std::numeric_limits<uint64_t>::max()) {
+    return false;
+  }
+
+  int instrInd = getInstrIndexInBB(I);
+
+  const BasicBlock *Parent = I.getParent();
+
+  if (RowIdxStart > 0 && RowIdxEnd > Parent->size()) { // If we have already called our fixed-sized window on this part of the IR once, and it exceeds the total length of our IR, exit our program (templates would be redundant)
+    exit(64); // exit with code to let python caller we are out of bounds
+  }
+
+  if (getBBGlobalIDFromMD(*Parent) != BBGlobalID)
+    return true;
+
+  if (instrInd < RowIdxStart) {
+    return true;
+  }
+
+  if (instrInd >= RowIdxEnd) {
+    return true;
+  }
+  return false;
+}
+
 static void dumpIRSliceForBB(const BasicBlock &BB,
                              uint64_t StartL, uint64_t EndL,
                              raw_ostream &OS) {
   // Header (comment, for context)
   const Function *F = BB.getParent();
   std::string BBName = BB.hasName() ? BB.getName().str() : "(unnamed)";
-  OS << "; -- IR slice -- function: " << F->getName()
-     << "  block: " << BBName << "\n";
   if (auto gid = getBBGlobalIDFromMD(BB))
-    OS << "; !bb.global = " << *gid << "\n";
-  OS << "; lines [" << StartL << ", " << EndL << "]\n";
-  OS << "; -----------------------------------------\n";
+    // OS << "; !bb.global = " << *gid << "\n";
 
   // Just print the selected instructions in canonical form.
   for (const Instruction &I : BB) {
-    const DebugLoc &DL = I.getDebugLoc();
-    if (!DL)
-      continue; // skip if no source line
-    unsigned L = DL.getLine();
-    if (L < StartL || L > EndL)
+    if (shouldContinue(I))
       continue;
     // Include the source line as a comment for clarity.
-    OS << "; line " << L << "\n";
     I.print(OS);
     OS << "\n";
   }
@@ -120,9 +149,7 @@ struct DumpIRSlicePass : public PassInfoMixin<DumpIRSlicePass> {
       dumpIRSliceForBB(*Target, RowIdxStart, RowIdxEnd, Out.os());
       Out.keep();
     } else {
-      outs() << "[IR_SLICE_BEGIN]\n";
       dumpIRSliceForBB(*Target, RowIdxStart, RowIdxEnd, outs());
-      outs() << "[IR_SLICE_END]\n";
     }
 
     // Read-only pass
