@@ -108,7 +108,6 @@ static bool shouldContinue(const Instruction &I) {
   if (instrInd >= RowIdxEnd) {
     return true;
   }
-
   ranPass = true;
   return false;
 }
@@ -135,7 +134,6 @@ using RuleFn = bool (*)(Instruction &);
 
 /// Rule: mul2shl  —  mul iN X, 2  →  shl iN X, 1    (integer only)
 static bool rule_mul2shl(Instruction &I) {
-
   if (shouldContinue(I))
     return false;
   if (!isa<MulOperator>(&I)) return false;
@@ -261,6 +259,11 @@ struct ApplyPeepholesPass : public PassInfoMixin<ApplyPeepholesPass> {
     if (Changed && verifyFunction(F, &errs())) {
       WithColor::error() << "Verifier failed after ApplyPeepholesPass\n";
     }
+
+    if (!ranPass) { // If our basic block index is out of range, exit with code 128 to let our python code know to stop applying opt
+      exit(128);
+    }
+
     return Changed ? PreservedAnalyses::none() : PreservedAnalyses::all();
   }
 };
@@ -277,10 +280,6 @@ extern "C" LLVM_ATTRIBUTE_WEAK ::llvm::PassPluginLibraryInfo llvmGetPassPluginIn
            ArrayRef<PassBuilder::PipelineElement>) {
           if (Name == "apply-peeps") {
             FPM.addPass(ApplyPeepholesPass());
-
-            if (!ranPass) { // If our basic block index is out of range, exit with code 128 to let our python code know to stop applying opt
-              exit(128);
-            }
             return true;
           }
           return false;
