@@ -6,6 +6,13 @@ import subprocess
 import json
 
 
+class OutOfBlockException(Exception):
+    pass
+
+class OutOfProgramException(Exception):
+    pass
+
+
 def assemble_and_mca(file: str, outFile, metric= 'TotalCycles'):
     os.system(f'llc -O0 -mtriple=aarch64-unknown-linux-gnu -filetype=asm {file} -o {outFile}')
     os.system(' '.join(['llvm-mca', '-mcpu=apple-m2', '-mtriple=aarch64-unknown-linux-gnu', '--json', outFile, '>', 'tmp.frag']))
@@ -23,7 +30,7 @@ def assemble_and_mca(file: str, outFile, metric= 'TotalCycles'):
 def apply_pass(file: str, pass_list: str, global_bb_ind, start, end, out: str = 'out.ll'):
     taggedLL = f'{uuid4()}.ll'
     os.system(f"opt -load-pass-plugin=./libassign_bbid.so -passes=assign-bbid -S {file} -o {taggedLL}")
-    os.system(f"""
+    pid = os.system(f"""
     opt -load-pass-plugin=./libapply_peeps.so \
            -passes=apply-peeps \
             -peep-allow={pass_list} \
@@ -33,6 +40,11 @@ def apply_pass(file: str, pass_list: str, global_bb_ind, start, end, out: str = 
             -peep-tag=     \
             -S {taggedLL} -o {out}
     """)
+
+    if (os.WEXITSTATUS(pid) == 64):
+        raise OutOfProgramException
+    elif (os.WEXITSTATUS(pid) == 128):
+        raise OutOfBlockException
 
     out = uuid4()
 
@@ -53,7 +65,8 @@ def apply_pass(file: str, pass_list: str, global_bb_ind, start, end, out: str = 
     # os.remove('out.ll')
     return tgtY, before, after
 
+opts = ['mul2shl','andmask2trunc','add0','xor_self_zero']
 
-tgtY, before, after = apply_pass('../ll/arith.ll', 'mul2shl,andmask2trunc,add0,xor_self_zer', global_bb_ind=0, start=0, end=10)
 
-print(before - after)
+for opt in opts:
+    tgtY, before, after = apply_pass('../ll/arith.ll', 'mul2shl', global_bb_ind=0, start=0, end=10)
