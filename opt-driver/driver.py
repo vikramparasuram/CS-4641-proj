@@ -15,12 +15,7 @@ class OptDriver:
     def act(self, action: str, file: str, bb_ind: int, start: int):
         f = self.dir_prefix / file
         inpt, before, after = apply_pass(f.absolute(), action, bb_ind, start, start + self.window_size)
-        if (not os.path.exists(self.store_path)):
-            with open(self.store_path, 'w') as f:
-                f.write(f'{inpt};{before};{after};;')
-        else:
-            with open(self.store_path, 'a') as f:
-                f.write(f'{inpt};{before};{after};;')
+        return inpt, before - after
     
     def act_over_all(self):
         bbInd = 0
@@ -29,9 +24,15 @@ class OptDriver:
             for f in file:
                 inProg = True
                 while inProg:
-                    for ac in self.actions:
+                    maxVal = 0
+                    maxAc = 0
+                    for i, ac in enumerate(self.actions):
                         try:
-                            self.act(ac, (self.dir_prefix / f).absolute(), bbInd, start)
+                            inpt, delta = self.act(ac, (self.dir_prefix / f).absolute(), bbInd, start)
+
+                            if (delta > maxVal):
+                                maxAc = i
+                                maxVal = delta
                             start += 1
                         except OutOfBlockException:
                             bbInd += 1
@@ -39,6 +40,12 @@ class OptDriver:
                         except OutOfProgramException:
                             inProg = False
                             break
+                    if (not os.path.exists(self.store_path)):
+                        with open(self.store_path, 'w') as f:
+                            f.write(f'{inpt};{maxAc};;')
+                    else:
+                        with open(self.store_path, 'a') as f:
+                            f.write(f'{inpt};{maxAc};;')
         os.system('rm *.ll')
 
 
