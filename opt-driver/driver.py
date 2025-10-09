@@ -26,7 +26,6 @@ class OptDriver:
                 while inProg:
                     maxVal = 0
                     maxAc = 0
-                    print(fprime, bbInd, start)
                     for i, ac in enumerate(self.actions):
                         try:
                             inpt, delta = self.act(ac, (self.dir_prefix / fprime).absolute(), bbInd, start)
