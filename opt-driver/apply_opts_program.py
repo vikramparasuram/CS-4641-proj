@@ -42,9 +42,9 @@ def apply_pass(file: str, pass_list: str, global_bb_ind, start, end, out: str = 
     """)
 
     if (os.WEXITSTATUS(pid) == 64):
-        raise OutOfProgramException
-    elif (os.WEXITSTATUS(pid) == 128):
         raise OutOfBlockException
+    elif (os.WEXITSTATUS(pid) == 128):
+        raise OutOfProgramException
 
     out = uuid4()
 
@@ -75,4 +75,4 @@ if (__name__ == '__main__'):
 
 
     for opt in opts:
-        tgtY, before, after = apply_pass('../ll/arith.ll', 'mul2shl', global_bb_ind=0, start=0, end=2)
+        tgtY, before, after = apply_pass('../ll/loop.ll', 'mul2shl', global_bb_ind=100, start=0, end=0)

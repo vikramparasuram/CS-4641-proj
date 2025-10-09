@@ -91,15 +91,16 @@ static bool shouldContinue(const Instruction &I) {
   }
 
   int instrInd = getInstrIndexInBB(I);
-
   const BasicBlock *Parent = I.getParent();
-
-  if (RowIdxStart > 0 && RowIdxEnd > Parent->size()) { // If we have already called our fixed-sized window on this part of the IR once, and it exceeds the total length of our IR, exit our program (templates would be redundant)
-    exit(64); // exit with code to let python caller we are out of bounds
-  }
 
   if (getBBGlobalIDFromMD(*Parent) != BBGlobalID)
     return true;
+
+  ranPass = true;
+
+  if (RowIdxStart > 0 && RowIdxEnd >= Parent->size()) { // If we have already called our fixed-sized window on this part of the IR once, and it exceeds the total length of our IR, exit our program (templates would be redundant)
+    exit(64); // exit with code to let python caller we are out of bounds
+  }
 
   if (instrInd < RowIdxStart) {
     return true;
@@ -108,7 +109,6 @@ static bool shouldContinue(const Instruction &I) {
   if (instrInd >= RowIdxEnd) {
     return true;
   }
-  ranPass = true;
   return false;
 }
 

@@ -18,25 +18,25 @@ class OptDriver:
         return inpt, before - after
     
     def act_over_all(self):
-        bbInd = 0
-        start = 0
         for _, _, file in os.walk(self.dir_prefix):
-            for f in file:
+            for fprime in file:
                 inProg = True
+                bbInd = 0
+                start = 0
                 while inProg:
                     maxVal = 0
                     maxAc = 0
+                    print(fprime, bbInd, start)
                     for i, ac in enumerate(self.actions):
                         try:
-                            inpt, delta = self.act(ac, (self.dir_prefix / f).absolute(), bbInd, start)
-
+                            inpt, delta = self.act(ac, (self.dir_prefix / fprime).absolute(), bbInd, start)
                             if (delta > maxVal):
                                 maxAc = i
                                 maxVal = delta
-                            start += 1
                         except OutOfBlockException:
                             bbInd += 1
-                            start = 0
+                            start = -1
+                            break
                         except OutOfProgramException:
                             inProg = False
                             break
@@ -46,6 +46,7 @@ class OptDriver:
                     else:
                         with open(self.store_path, 'a') as f:
                             f.write(f'{inpt};{maxAc};;')
+                    start += 1
         os.system('rm *.ll')
 
 
