@@ -39,12 +39,13 @@ class OptDriver:
                         except OutOfProgramException:
                             inProg = False
                             break
-                    if (not os.path.exists(self.store_path)):
-                        with open(self.store_path, 'w') as f:
-                            f.write(f'{inpt};{maxAc};;')
-                    else:
-                        with open(self.store_path, 'a') as f:
-                            f.write(f'{inpt};{maxAc};;')
+                    if (inProg):
+                        if (not os.path.exists(self.store_path)):
+                            with open(self.store_path, 'w') as f:
+                                f.write(f'{inpt};{maxAc};;')
+                        else:
+                            with open(self.store_path, 'a') as f:
+                                f.write(f'{inpt};{maxAc};;')
                     start += 1
         os.system('rm *.ll')
 
