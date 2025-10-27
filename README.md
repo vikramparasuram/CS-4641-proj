@@ -16,7 +16,7 @@ python driver.py
 ```
 This should generate the file: 
 ```
-opt/tmp.csv
+opt-driver/tmp.csv
 ```
 In order to load the dataset, you can change directory back into the root of the project and run:
 ```
