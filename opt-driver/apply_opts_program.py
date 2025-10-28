@@ -29,9 +29,9 @@ def assemble_and_mca(file: str, outFile, metric= 'TotalCycles'):
 
 def apply_pass(file: str, pass_list: str, global_bb_ind, start, end, out: str = 'out.ll'):
     taggedLL = f'{uuid4()}.ll'
-    os.system(f"opt -load-pass-plugin=./libassign_bbid.so -passes=assign-bbid -S '{file}' -o {taggedLL}")
+    os.system(f"opt -load-pass-plugin=/opt/mypass/libassign_bbid.so -passes=assign-bbid -S '{file}' -o {taggedLL}")
     pid = os.system(f"""
-    opt -load-pass-plugin=./libapply_peeps.so \
+    opt -load-pass-plugin=/opt/mypass/libapply_peeps.so \
            -passes=apply-peeps \
             -peep-allow={pass_list} \
             -bb-id={global_bb_ind} \
@@ -53,7 +53,7 @@ def apply_pass(file: str, pass_list: str, global_bb_ind, start, end, out: str = 
 
     os.system(
     f"""
-    opt -load-pass-plugin=./dump_ir_slice.so \
+    opt -load-pass-plugin=/opt/mypass/dump_ir_slice.so \
         -passes=dump-ir-slice \
         -bb-id={global_bb_ind} -row-idx-start={start} -row-idx-end={end} \
         -S {taggedLL} -o {out}.ll > {out}.ll.frag

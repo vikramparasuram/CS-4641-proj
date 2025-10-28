@@ -2,6 +2,19 @@
 The job of a compiler is to take front-end user code (ie C, Python, Java, etc), and translate it into assembly instructions that can be interpreted by a chip. There are multiple ways to write a given user program as assembly, with the goal being to find the most optimal assembly program for a given C program. With this project, we aim to find more efficient ways to compile a program through the use of Machine Learning.
 
 ## Dataset Generation
+### With Docker (Recomended)
+First build the docker image:
+```docker build --no-cache -t llvm-pass:17 .```
+Next, run it:
+```
+docker run --rm \                        
+  -v "$PWD/output:/app/output" \
+  -v "$PWD:/app" \
+  llvm-pass:17 \
+  python3 opt-driver/driver.py
+```
+This should generate a ````tmp.csv`` file in the root directory
+### Raw (probably doesnt work)
 To generate the dataset, first change directory:
 ```
 cd opt-driver

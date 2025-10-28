@@ -51,5 +51,5 @@ class OptDriver:
 
 
 if (__name__ == '__main__'):
-    driver = OptDriver(['mul2shl','andmask2trunc','add0','xor_self_zero'], 'tmp.csv', '../ll', window_size = 4)
+    driver = OptDriver(['mul2shl','andmask2trunc','add0','xor_self_zero'], 'tmp.csv', 'll', window_size = 4)
     driver.act_over_all()
