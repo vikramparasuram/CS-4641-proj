@@ -13,7 +13,7 @@ docker run --rm \
   llvm-pass:17 \
   python3 opt-driver/driver.py
 ```
-This should generate a ````tmp.csv`` file in the root directory
+This should generate a ````tmp.csv`` file in the root directory. This is your data.
 ### Raw (probably doesnt work)
 To generate the dataset, first change directory:
 ```
@@ -31,6 +31,8 @@ This should generate the file:
 ```
 opt-driver/tmp.csv
 ```
+
+### Loading the dataset
 In order to load the dataset, you can change directory back into the root of the project and run:
 ```
 python dataset_loader.py
